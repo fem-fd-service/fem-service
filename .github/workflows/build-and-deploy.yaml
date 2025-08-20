@@ -6,19 +6,26 @@ on:
     branches:
       - main
 
+permissions:
+  id-token: write # Required for OIDC
+  contents: read # Required to checkout code
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::799016889711:role/fem-fd-service-github-actions
+          role-session-name: GitHubActions-Build
+          aws-region: ${{ vars.AWS_DEFAULT_REGION }}
+
       - run: make build-image
 
-      - env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_DEFAULT_REGION: ${{ vars.AWS_DEFAULT_REGION }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        run: make build-image-push
+      - run: make build-image-push
 
   test:
     needs:
@@ -27,11 +34,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_DEFAULT_REGION: ${{ vars.AWS_DEFAULT_REGION }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        run: make build-image-pull
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::799016889711:role/fem-fd-service-github-actions
+          role-session-name: GitHubActions-Test
+          aws-region: ${{ vars.AWS_DEFAULT_REGION }}
+
+      - run: make build-image-pull
 
       - run: make up
 
@@ -48,19 +58,23 @@ jobs:
       cancel-in-progress: false
       group: deploy-lock
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
-      AWS_DEFAULT_REGION: ${{ vars.AWS_DEFAULT_REGION }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       DOCKERIZE_URL: ${{ secrets.GOOSE_DBSTRING }}
       GOOSE_DBSTRING: ${{ secrets.GOOSE_DBSTRING }}
       GOOSE_DRIVER: ${{ vars.GOOSE_DRIVER }}
-    if: github.ref == 'refs/head/main'
+    if: github.ref == 'refs/heads/main'
     needs:
       - test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::799016889711:role/fem-fd-service-github-actions
+          role-session-name: GitHubActions-Deploy
+          aws-region: ${{ vars.AWS_DEFAULT_REGION }}
 
       - run: make build-image-pull
       - run: make build-image-migrate
